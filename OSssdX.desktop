@@ -1,0 +1,13 @@
+#!/usr/bin/env xdg-open
+
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=OSssdX
+Comment=Offline SSSD / nsswitch / krb5 / realmd identity-client configuration auditor
+Exec=OSssdX
+Icon=/usr/share/icons/Owl.png
+Terminal=true
+Categories=OCore;
+Keywords=OSssdX;owlsec;security;sssd;nsswitch;kerberos;realmd;ldap;
+StartupNotify=true
