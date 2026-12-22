@@ -8,7 +8,7 @@ version = "1.0"
 description = "Offline, read-only auditor for the Linux identity-client stack (SSSD, NSS, Kerberos, realmd) — checks LDAP transport security, credential exposure, access control, nsswitch ordering and krb5 crypto, with masked secrets, CWE/MITRE mapping and TXT/MD/JSON/CSV/SARIF export"
 readme = "README.md"
 requires-python = ">=3.8"
-license = { text = "GPL-3.0" }
+license = { text = "GPL-3.0-only" }
 authors = [{ name = "khaled.s.haddad" }]
 keywords = ['sssd', 'nsswitch', 'kerberos', 'realmd', 'identity', 'audit', 'owlsec']
 classifiers = [
