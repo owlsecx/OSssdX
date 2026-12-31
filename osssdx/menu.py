@@ -1,6 +1,7 @@
 
 
 from __future__ import annotations
+from .interactive import module_compare
 from .deps import sys, time
 from .constants import __website__
 from .interactive import module_about, module_custom, module_demo, module_krb5, module_last, module_nsswitch, module_realmd, module_rules, module_scan_root, module_settings, module_sssd, module_templates
@@ -21,6 +22,7 @@ _MENU_ITEMS = [
     ("8",  C.MAGENTA, "Hardened Templates",  "secure sssd / nss / krb5 / realmd"),
     ("9",  C.MAGENTA, "Rule Catalogue",      "list & explain rules"),
     ("10", C.BLUE,    "Self-Test Demo",      "weak + hardened fixtures"),
+    ("C",  C.CYAN,    "Compare Reports",     "what is new, what was resolved"),
     ("S",  C.YELLOW,  "Settings",            "thresholds, min severity ..."),
     ("A",  C.YELLOW,  "About",               "version & scoring model"),
     ("X",  C.RED,     "Exit",                ""),
@@ -37,6 +39,7 @@ _DISPATCH = {
     "8":  module_templates,
     "9":  module_rules,
     "10": module_demo,
+    "C":  module_compare,
     "S":  module_settings,
     "A":  module_about,
 }

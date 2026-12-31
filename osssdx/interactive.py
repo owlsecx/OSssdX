@@ -1,6 +1,10 @@
 
 
 from __future__ import annotations
+from .compare import DIFF_FORMATS, compare_reports, read_report, render_diff
+from .recognise import why_unknown
+from .accepted import load_accepted
+from .accepted import apply_accepted
 from .deps import Any, Dict, Optional, Path
 from .config import CONFIG, _CONFIG_FILE, _DEFAULT_CONFIG, save_config
 from .constants import __author__, __license__, __version__, __website__
@@ -36,7 +40,22 @@ def _ask_path(prompt: str, default: str = "") -> Optional[str]:
         return None
     return str(pp)
 
+def _without_accepted(rep: Dict[str, Any]) -> Dict[str, Any]:
+    """Leave out what the list of the settings accepts."""
+    if CONFIG.get("accept_file"):
+        try:
+            rep = apply_accepted(rep, load_accepted(CONFIG["accept_file"]))
+        except (OSError, ValueError) as e:
+            err("Accepted list not used: " + str(e))
+    return rep
+
+
 def _show_and_offer(rep: Dict[str, Any]) -> None:
+    unknown = [(t["path"], why_unknown(t["path"])) for t in rep["targets"]]
+    if not rep["targets"] or any(why for _, why in unknown):
+        err("Not graded: " + ("; ".join(f"{p}: {why}" for p, why in unknown if why) or "no configuration found"))
+        return
+    rep = _without_accepted(rep)
     rep = filter_report(rep, str(CONFIG.get("min_severity", "info")))
     _remember(rep)
     render_report(rep, verbose=True)
@@ -171,6 +190,23 @@ def module_rules() -> None:
 
 def module_demo() -> None:
     run_demo(verbose=True)
+
+def module_compare() -> None:
+    print_header("Compare two reports")
+    info("Two JSON reports of OSssdX; a line that only moved is no difference.")
+    old = ask("Older report")
+    new = ask("Newer report") if old else ""
+    if not new:
+        err("No path entered.")
+        return
+    try:
+        diff = compare_reports(read_report(old), read_report(new))
+    except (OSError, ValueError) as e:
+        err(str(e))
+        return
+    render_diff(diff)
+    offer_save(DIFF_FORMATS["html"](diff), "osssdx-comparison.html")
+
 
 def module_settings() -> None:
     print_header("Settings")

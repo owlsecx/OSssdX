@@ -1,6 +1,8 @@
 
 
 from __future__ import annotations
+from .accepted import accepted_text
+from .html_report import report_to_html
 from .deps import Any, Dict, List, Path, csv, io, json, re, textwrap
 from .constants import __version__, __website__
 from .finding_model import SEVERITIES, _SARIF_LEVEL
@@ -44,7 +46,7 @@ def report_to_txt(rep: Dict[str, Any]) -> str:
         for n in rep["notes"]:
             w(f"  - {n}\n")
     w("\n-- " + __website__ + "\n")
-    return out.getvalue()
+    return out.getvalue() + accepted_text(rep)
 
 def _md_escape(s: str) -> str:
     return str(s).replace("|", "\\|").replace("\n", " ")
@@ -102,7 +104,7 @@ def report_to_md(rep: Dict[str, Any]) -> str:
         L.append("")
         for n in rep["notes"]:
             L.append(f"- {_md_escape(n)}")
-    return "\n".join(L) + "\n"
+    return "\n".join(L) + "\n" + accepted_text(rep, "md")
 
 def report_to_json(rep: Dict[str, Any]) -> str:
     return json.dumps(rep, indent=2, ensure_ascii=False)
@@ -167,4 +169,5 @@ EXPORTERS = {
     "txt": (report_to_txt, ".txt"), "md": (report_to_md, ".md"),
     "json": (report_to_json, ".json"), "csv": (report_to_csv, ".csv"),
     "sarif": (report_to_sarif, ".sarif"),
+    "html": (report_to_html, ".html"),
 }

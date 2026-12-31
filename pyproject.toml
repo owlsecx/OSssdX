@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "osssdx"
-version = "1.0"
+version = "2.0.0"
 description = "Offline, read-only auditor for the Linux identity-client stack (SSSD, NSS, Kerberos, realmd) — checks LDAP transport security, credential exposure, access control, nsswitch ordering and krb5 crypto, with masked secrets, CWE/MITRE mapping and TXT/MD/JSON/CSV/SARIF export"
 readme = "README.md"
 requires-python = ">=3.8"

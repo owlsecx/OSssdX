@@ -1,6 +1,7 @@
 
 
 from __future__ import annotations
+from .accepted import accepted_text
 from .deps import Any, Dict, List
 from .finding_model import CATEGORIES, SEVERITIES, _SEV_COLOR, sev_label
 from .scoring import grade_color
@@ -69,6 +70,7 @@ def render_report(rep: Dict[str, Any], verbose: bool = True) -> None:
     render_targets(rep)
     render_findings(rep, verbose)
     render_summary(rep)
+    print(accepted_text(rep), end="")
 
 def top_actions(rep: Dict[str, Any], n: int = 5) -> List[Dict[str, Any]]:
     seen = set()

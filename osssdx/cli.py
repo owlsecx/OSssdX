@@ -1,6 +1,16 @@
 
 
 from __future__ import annotations
+from .recognise import why_unknown
+from .recognise import known_only
+from .compare import show_diff
+from .compare import read_report
+from .compare import compare_reports
+from .accepted import apply_accepted
+from .accepted import load_accepted
+from .ui import _strip_ansi
+import io
+import contextlib
 from .deps import List, Optional, Path, argparse, sys, traceback
 from .config import CONFIG
 from .constants import __version__
@@ -28,6 +38,8 @@ _EPILOG = """examples:
   OSssdX --root / --format sarif -o osssdx.sarif
   OSssdX --list-rules | OSssdX --explain SSD-020
   OSssdX --template sssd-ad > sssd.conf
+  OSssdX --root / -o report.html --accept accepted.json
+  OSssdX --root / --baseline old.json    what is new, what was resolved
   OSssdX --demo                                self-test (exit 3 on missed detection)
 
 exit codes: 0 ok, 1 error, 2 --fail-on threshold hit, 3 demo failure
@@ -67,6 +79,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="output format (default: coloured text)")
     o.add_argument("-o", "--output", metavar="FILE", help="write report to FILE")
     o.add_argument("--min-severity", choices=SEVERITIES, default=None, help="hide findings below this")
+    o.add_argument("--accept", metavar="FILE", help="JSON list of accepted findings (see the README)")
+    o.add_argument("--baseline", metavar="OLD.json",
+                        help="audit, then show what is new and what was resolved since a saved report")
+    o.add_argument("--compare", nargs=2, metavar=("OLD.json", "NEW.json"), help="compare two saved reports")
     o.add_argument("--fail-on", choices=SEVERITIES + ["none"], default=None,
                    help="exit 2 if any finding at/above this severity")
     o.add_argument("--no-perms", action="store_true", help="skip file permission checks")
@@ -85,6 +101,15 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
     args = build_parser().parse_args(argv)
     if args.no_color:
         ui._NO_COLOR = True
+    by_name = Path(args.output).suffix.lower().lstrip(".") if args.output else ""
+    fmt = (args.format if args.format != "text" else "") or (by_name if by_name in EXPORTERS else "txt")
+    if args.compare:
+        try:
+            diff = compare_reports(*(read_report(p) for p in args.compare))
+        except (OSError, ValueError) as e:
+            print(f"[ERROR] {e}", file=sys.stderr)
+            return 1
+        return show_diff(diff, fmt, args.output, args.fail_on or CONFIG.get("fail_on", "none"), _emit)
     if args.list_rules:
         print(list_rules_text())
         return 0
@@ -99,8 +124,14 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
         sys.stdout.write(render_template(args.template))
         return 0
     if args.demo:
-        return run_demo(verbose=True)
+        if not args.output:
+            return run_demo(verbose=True)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = run_demo(verbose=True)
+        return _emit(_strip_ansi(buf.getvalue()), args.output) or rc
     perms = None if not args.no_perms else False
+    bad_input = False
     if args.root or args.scan:
         root = args.root or "/"
         if not Path(root).expanduser().is_dir():
@@ -115,26 +146,51 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
             if not Path(p).expanduser().is_file():
                 print(f"[!] File not found: {p}", file=sys.stderr)
                 return 1
+        skipped: List = []
+        args.sssd, args.krb5 = known_only(args.sssd, skipped), known_only(args.krb5, skipped)
+        args.nsswitch = (known_only([args.nsswitch] if args.nsswitch else [], skipped) or [None])[0]
+        args.realmd = (known_only([args.realmd] if args.realmd else [], skipped) or [None])[0]
+        for p, why in skipped:
+            print(f"[ERROR] not graded: {p} ({why})", file=sys.stderr)
+        bad_input = bool(skipped)
+        if not (args.sssd or args.nsswitch or args.krb5 or args.realmd):
+            return 1
         rep = run_audit(args.sssd, args.nsswitch, args.krb5, args.realmd,
                         args.keytab, args.cache_dir, perms)
     else:
         build_parser().print_help()
         return 1
+    accepted = []
+    if args.accept or CONFIG.get("accept_file"):
+        try:
+            accepted = load_accepted(args.accept or CONFIG["accept_file"])
+        except (OSError, ValueError) as e:
+            print(f"[ERROR] {e}", file=sys.stderr)
+            return 1
+    if not rep["targets"]:
+        print("[ERROR] nothing to audit: " + "; ".join(rep["notes"] or ["no configuration found"]), file=sys.stderr)
+        return 1
+    if accepted:
+        rep = apply_accepted(rep, accepted)
     rep = filter_report(rep, args.min_severity or str(CONFIG.get("min_severity", "info")))
+    if args.baseline:
+        try:
+            diff = compare_reports(read_report(args.baseline), rep)
+        except (OSError, ValueError) as e:
+            print(f"[ERROR] {e}", file=sys.stderr)
+            return 1
+        return show_diff(diff, fmt, args.output, args.fail_on or CONFIG.get("fail_on", "none"), _emit)
     fail_on = args.fail_on or str(CONFIG.get("fail_on", "none"))
     if args.score:
         rc = _emit(f"score={rep['score']} grade={rep['grade']} findings={len(rep['findings'])}", args.output)
-    elif args.format == "text":
-        if args.output:
-            rc = _emit(report_to_txt(rep), args.output)
-        else:
-            render_report(rep, verbose=not args.brief)
-            rc = 0
+    elif args.format == "text" and not args.output:
+        render_report(rep, verbose=not args.brief)
+        rc = 0
     else:
-        rc = _emit(EXPORTERS[args.format][0](rep), args.output)
+        rc = _emit(EXPORTERS[fmt][0](rep), args.output)
     if rc:
         return rc
     if exceeds(rep, fail_on):
         print(f"[!] Findings at or above '{fail_on}' present — exit 2", file=sys.stderr)
         return 2
-    return 0
+    return 1 if bad_input else 0
